@@ -416,6 +416,14 @@
       color: #ffffff;
     }
 
+    .badge-tag.sold-out {
+      left: auto;
+      right: 0.75rem;
+      background: rgba(127, 29, 29, 0.92);
+      border-color: #f87171;
+      color: #ffffff;
+    }
+
     .card-body {
       padding: 1.15rem;
       display: flex;
@@ -440,10 +448,30 @@
       align-items: flex-start;
     }
 
+    .card-price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+
     .card-price {
       font-size: 1.1rem;
       font-weight: 700;
       color: #ffffff;
+    }
+
+    .stock-label {
+      font-size: 0.76rem;
+      color: #a1a1aa;
+    }
+
+    .stock-label.low {
+      color: #fde047;
+    }
+
+    .stock-label.out {
+      color: #f87171;
     }
 
     .size-row {
@@ -465,7 +493,7 @@
       transition: 0.15s;
     }
 
-    .size-chip:hover {
+    .size-chip:hover:not(:disabled) {
       border-color: var(--text);
       color: var(--text);
     }
@@ -474,6 +502,12 @@
       background: #ffffff;
       color: #0a0a0a;
       border-color: #ffffff;
+    }
+
+    .size-chip:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+      text-decoration: line-through;
     }
 
     .size-note {
@@ -498,8 +532,14 @@
       transition: 0.2s;
     }
 
-    .add-btn:hover {
+    .add-btn:hover:not(:disabled) {
       background: #d4d4d8;
+    }
+
+    .add-btn:disabled {
+      background: #27272a;
+      color: #a1a1aa;
+      cursor: not-allowed;
     }
 
     .backdrop {
@@ -763,6 +803,17 @@
       font-size: 0.85rem;
     }
 
+    .reset-stock-btn {
+      margin-top: 0.65rem;
+      font-size: 0.75rem;
+      color: #71717a;
+      text-decoration: underline;
+    }
+
+    .reset-stock-btn:hover {
+      color: #ffffff;
+    }
+
     .toast {
       position: fixed;
       bottom: 1.25rem;
@@ -849,6 +900,7 @@
   <footer>
     <p class="brand-font" style="color: var(--text); font-weight: 700; margin-bottom: 0.25rem;">MOVIMIENTO BOGA • @bogacoleccion</p>
     <p>Bogotá, Colombia • Vistete Como Te De La Gana</p>
+    <button class="reset-stock-btn" onclick="resetStock()">Restablecer stock inicial</button>
   </footer>
 
   <div class="backdrop" id="backdrop" onclick="closeAllOverlays()"></div>
@@ -905,7 +957,10 @@
           <button onclick="closeModal()" style="color: #9ca3af; font-size: 1.15rem;">✕</button>
         </div>
         <h2 id="modalTitle" style="font-size: 1.35rem;"></h2>
-        <div class="card-price" id="modalPrice"></div>
+        <div class="card-price-row">
+          <div class="card-price" id="modalPrice"></div>
+          <div class="stock-label" id="modalStock"></div>
+        </div>
         <p id="modalDesc" style="font-size: 0.86rem; color: #9ca3af;"></p>
 
         <div>
@@ -923,6 +978,7 @@
 
   <script>
     const WHATSAPP_NUMBER = "573228568819";
+    const STOCK_STORAGE_KEY = "boga_stock_v1";
 
     const localities = [
       { name: "Engativá", fee: 7000 },
@@ -967,7 +1023,7 @@
       { key: "negro", label: "Negro" }
     ];
 
-    function buildGarmentItem(id, name, category, badge, price, sizes, slug, views, sizeNote = "") {
+    function buildGarmentItem(id, name, category, badge, price, sizes, stockBySize, slug, views, sizeNote = "") {
       const viewLabels = views.map(v => v.label.toLowerCase()).join(", ");
       return {
         id,
@@ -976,6 +1032,7 @@
         badge,
         price,
         sizes,
+        initialStock: { ...stockBySize },
         sizeNote,
         desc: `${name}. Vistas disponibles: ${viewLabels}.`,
         img: `fotos/${slug}.jpg`,
@@ -998,10 +1055,13 @@
     const products = [];
     let nextId = 1;
 
-    // 2 diseños de buzos (Hoodies) en Rojo, Verde, Morado, Negro y Rosado -> Talla Única
+    // Hoodies: Diseño 1 Rosado (1) y Morado (2); el resto en 0
     [1, 2].forEach(designNum => {
       hoodieColors.forEach(color => {
         const slug = `hoodie-d${designNum}-${color.key}`;
+        let stock = { "Talla Única": 0 };
+        if (designNum === 1 && color.key === "rosado") stock = { "Talla Única": 1 };
+        if (designNum === 1 && color.key === "morado") stock = { "Talla Única": 2 };
         products.push(
           buildGarmentItem(
             nextId++,
@@ -1010,6 +1070,7 @@
             "Hoodies",
             140000,
             ["Talla Única"],
+            stock,
             slug,
             fullFourViews(slug)
           )
@@ -1017,9 +1078,13 @@
       });
     });
 
-    // 1 diseño de sudadera en Rojo, Negro y Verde -> Tallas XS, S, M
+    // Sudaderas: Rojo (XS:6, S:8, M:3), Verde (XS:5, S:4, M:0), Negro (XS:1, S:0, M:0)
     sudaderaColors.forEach(color => {
       const slug = `sudadera-d1-${color.key}`;
+      let stock = { XS: 0, S: 0, M: 0 };
+      if (color.key === "rojo") stock = { XS: 6, S: 8, M: 3 };
+      if (color.key === "verde") stock = { XS: 5, S: 4, M: 0 };
+      if (color.key === "negro") stock = { XS: 1, S: 0, M: 0 };
       products.push(
         buildGarmentItem(
           nextId++,
@@ -1028,13 +1093,14 @@
           "Sudaderas",
           140000,
           ["XS", "S", "M"],
+          stock,
           slug,
           fullFourViews(slug)
         )
       );
     });
 
-    // Sección Conjunto: Verde, Rojo y Negro -> Tallas XS, S, M + nota buzo talla única
+    // Conjuntos: agotados (0)
     conjuntoColors.forEach(color => {
       const slug = `conjunto-${color.key}`;
       products.push(
@@ -1045,6 +1111,7 @@
           "Conjunto",
           270000,
           ["XS", "S", "M"],
+          { XS: 0, S: 0, M: 0 },
           slug,
           onBodyViews(slug),
           "El buzo es talla única"
@@ -1052,10 +1119,51 @@
       );
     });
 
+    function loadStock() {
+      const base = {};
+      products.forEach(p => {
+        base[p.id] = { ...p.initialStock };
+      });
+      try {
+        const raw = localStorage.getItem(STOCK_STORAGE_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        products.forEach(p => {
+          if (parsed[p.id]) {
+            p.sizes.forEach(sz => {
+              const val = Number(parsed[p.id][sz]);
+              base[p.id][sz] = Number.isFinite(val) && val >= 0 ? val : 0;
+            });
+          }
+        });
+      } catch (_) {}
+      return base;
+    }
+
+    let stockState = loadStock();
+
+    function saveStock() {
+      try {
+        localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(stockState));
+      } catch (_) {}
+    }
+
+    function getSizeStock(productId, size) {
+      return (stockState[productId] && stockState[productId][size]) || 0;
+    }
+
+    function getTotalStock(product) {
+      return product.sizes.reduce((acc, sz) => acc + getSizeStock(product.id, sz), 0);
+    }
+
+    function getFirstAvailableSize(product) {
+      return product.sizes.find(sz => getSizeStock(product.id, sz) > 0) || product.sizes[0];
+    }
+
     const selectedSizes = {};
     const selectedViews = {};
     products.forEach(p => {
-      selectedSizes[p.id] = p.sizes[0];
+      selectedSizes[p.id] = getFirstAvailableSize(p);
       selectedViews[p.id] = 0;
     });
 
@@ -1105,6 +1213,16 @@
       return new URL(relativePath, window.location.href).href;
     }
 
+    function formatStockText(product, size) {
+      const qty = getSizeStock(product.id, size);
+      const total = getTotalStock(product);
+      if (total <= 0) return { text: "Agotado", cls: "out" };
+      if (product.sizes.length === 1) {
+        return { text: `${qty} disp.`, cls: qty <= 2 ? "low" : "" };
+      }
+      return { text: `${size}: ${qty} disp.`, cls: qty <= 2 ? "low" : "" };
+    }
+
     function renderProducts() {
       const grid = document.getElementById("productGrid");
       const filtered = products.filter(p => {
@@ -1118,38 +1236,58 @@
         return;
       }
 
-      grid.innerHTML = filtered.map(p => `
-        <article class="card">
-          <div class="card-media" onclick="openModal(${p.id})">
-            ${p.badge ? `<span class="badge-tag accent">${p.badge}</span>` : ""}
-            <img
-              src="${p.views[0].img}"
-              alt="${p.name}"
-              onerror="if(this.src.indexOf('${p.img}')===-1){this.src='${p.img}';}"
-            />
-          </div>
-          <div class="card-body">
-            <div>
-              <div class="card-cat">${p.badge}</div>
-              <h3 class="card-title">${p.name}</h3>
+      grid.innerHTML = filtered.map(p => {
+        const totalStock = getTotalStock(p);
+        const activeSize = getSizeStock(p.id, selectedSizes[p.id]) > 0
+          ? selectedSizes[p.id]
+          : getFirstAvailableSize(p);
+        selectedSizes[p.id] = activeSize;
+        const st = formatStockText(p, activeSize);
+
+        return `
+          <article class="card">
+            <div class="card-media" onclick="openModal(${p.id})">
+              ${p.badge ? `<span class="badge-tag accent">${p.badge}</span>` : ""}
+              ${totalStock <= 0 ? `<span class="badge-tag sold-out">Agotado</span>` : ""}
+              <img
+                src="${p.views[0].img}"
+                alt="${p.name}"
+                onerror="if(this.src.indexOf('${p.img}')===-1){this.src='${p.img}';}"
+              />
             </div>
-            <div class="card-price">${formatCOP(p.price)}</div>
-            <div class="size-row">
-              ${p.sizes.map(size => `
-                <button
-                  class="size-chip ${selectedSizes[p.id] === size ? "selected" : ""}"
-                  onclick="selectCardSize(${p.id}, '${size}')"
-                >${size}</button>
-              `).join("")}
+            <div class="card-body">
+              <div>
+                <div class="card-cat">${p.badge}</div>
+                <h3 class="card-title">${p.name}</h3>
+              </div>
+              <div class="card-price-row">
+                <div class="card-price">${formatCOP(p.price)}</div>
+                <div class="stock-label ${st.cls}">${st.text}</div>
+              </div>
+              <div class="size-row">
+                ${p.sizes.map(size => {
+                  const qty = getSizeStock(p.id, size);
+                  const sizeAvailable = qty > 0;
+                  const isSelected = sizeAvailable && activeSize === size;
+                  return `
+                    <button
+                      class="size-chip ${isSelected ? "selected" : ""}"
+                      ${!sizeAvailable ? "disabled" : ""}
+                      onclick="selectCardSize(${p.id}, '${size}')"
+                    >${size}${p.sizes.length > 1 ? ` (${qty})` : ""}</button>
+                  `;
+                }).join("")}
+              </div>
+              <p class="size-note">${p.sizeNote || ""}</p>
+              <button class="add-btn" ${totalStock <= 0 ? "disabled" : ""} onclick="addToCart(${p.id})">${totalStock <= 0 ? "Agotado" : "Agregar"}</button>
             </div>
-            <p class="size-note">${p.sizeNote || ""}</p>
-            <button class="add-btn" onclick="addToCart(${p.id})">Agregar</button>
-          </div>
-        </article>
-      `).join("");
+          </article>
+        `;
+      }).join("");
     }
 
     function selectCardSize(productId, size) {
+      if (getSizeStock(productId, size) <= 0) return;
       selectedSizes[productId] = size;
       renderProducts();
     }
@@ -1160,10 +1298,20 @@
       activeModalProduct = product;
       selectedViews[product.id] = 0;
 
+      const activeSize = getSizeStock(product.id, selectedSizes[product.id]) > 0
+        ? selectedSizes[product.id]
+        : getFirstAvailableSize(product);
+      selectedSizes[product.id] = activeSize;
+
       document.getElementById("modalCat").textContent = product.badge;
       document.getElementById("modalTitle").textContent = product.name;
       document.getElementById("modalPrice").textContent = formatCOP(product.price);
       document.getElementById("modalDesc").textContent = product.desc;
+
+      const st = formatStockText(product, activeSize);
+      const stockEl = document.getElementById("modalStock");
+      stockEl.textContent = st.text;
+      stockEl.className = `stock-label ${st.cls}`;
 
       const noteEl = document.getElementById("modalNote");
       noteEl.textContent = product.sizeNote || "";
@@ -1172,7 +1320,12 @@
       renderModalGallery();
       renderModalSizes();
 
-      document.getElementById("modalAddBtn").onclick = () => {
+      const totalStock = getTotalStock(product);
+      const addBtn = document.getElementById("modalAddBtn");
+      addBtn.disabled = totalStock <= 0;
+      addBtn.textContent = totalStock <= 0 ? "Agotado" : "Agregar a la bolsa";
+      addBtn.onclick = () => {
+        if (totalStock <= 0) return;
         addToCart(product.id);
         closeModal();
       };
@@ -1220,18 +1373,29 @@
 
     function renderModalSizes() {
       if (!activeModalProduct) return;
+      const p = activeModalProduct;
       const container = document.getElementById("modalSizes");
-      container.innerHTML = activeModalProduct.sizes.map(size => `
-        <button
-          class="size-chip ${selectedSizes[activeModalProduct.id] === size ? "selected" : ""}"
-          onclick="selectModalSize('${size}')"
-        >${size}</button>
-      `).join("");
+      container.innerHTML = p.sizes.map(size => {
+        const qty = getSizeStock(p.id, size);
+        const sizeAvailable = qty > 0;
+        const isSelected = sizeAvailable && selectedSizes[p.id] === size;
+        return `
+          <button
+            class="size-chip ${isSelected ? "selected" : ""}"
+            ${!sizeAvailable ? "disabled" : ""}
+            onclick="selectModalSize('${size}')"
+          >${size}${p.sizes.length > 1 ? ` (${qty})` : ""}</button>
+        `;
+      }).join("");
     }
 
     function selectModalSize(size) {
-      if (!activeModalProduct) return;
+      if (!activeModalProduct || getSizeStock(activeModalProduct.id, size) <= 0) return;
       selectedSizes[activeModalProduct.id] = size;
+      const st = formatStockText(activeModalProduct, size);
+      const stockEl = document.getElementById("modalStock");
+      stockEl.textContent = st.text;
+      stockEl.className = `stock-label ${st.cls}`;
       renderModalSizes();
       renderProducts();
     }
@@ -1245,11 +1409,22 @@
 
     function addToCart(productId) {
       const product = products.find(p => p.id === productId);
-      const size = selectedSizes[productId];
+      if (!product || getTotalStock(product) <= 0) {
+        showToast("Esta prenda está agotada");
+        return;
+      }
+      const size = getSizeStock(productId, selectedSizes[productId]) > 0
+        ? selectedSizes[productId]
+        : getFirstAvailableSize(product);
+      const maxStock = getSizeStock(productId, size);
       const key = `${productId}-${size}`;
       const existing = cart.find(item => item.key === key);
 
       if (existing) {
+        if (existing.qty >= maxStock) {
+          showToast(`Solo quedan ${maxStock} en talla ${size}`);
+          return;
+        }
         existing.qty += 1;
       } else {
         cart.push({
@@ -1270,8 +1445,17 @@
     function changeQty(key, delta) {
       const index = cart.findIndex(item => item.key === key);
       if (index === -1) return;
-      cart[index].qty += delta;
-      if (cart[index].qty <= 0) {
+      const item = cart[index];
+      const maxStock = getSizeStock(item.id, item.size);
+      const nextQty = item.qty + delta;
+
+      if (delta > 0 && nextQty > maxStock) {
+        showToast(`Solo quedan ${maxStock} en talla ${item.size}`);
+        return;
+      }
+
+      item.qty = nextQty;
+      if (item.qty <= 0) {
         cart.splice(index, 1);
       }
       updateCartUI();
@@ -1306,7 +1490,7 @@
         <div class="cart-item">
           <div>
             <div style="font-weight: 700; font-size: 0.9rem;">${item.name}</div>
-            <div style="font-size: 0.78rem; color: #9ca3af;">Talla: ${item.size} • ${formatCOP(item.price)}</div>
+            <div style="font-size: 0.78rem; color: #9ca3af;">Talla: ${item.size} • ${formatCOP(item.price)} • Disp: ${getSizeStock(item.id, item.size)}</div>
           </div>
           <div class="qty-controls">
             <button onclick="changeQty('${item.key}', -1)">-</button>
@@ -1339,6 +1523,13 @@
         showToast("Agrega prendas antes de pedir");
         return false;
       }
+      for (const item of cart) {
+        const available = getSizeStock(item.id, item.size);
+        if (item.qty > available) {
+          showToast(`Sin stock suficiente para ${item.name} (${item.size})`);
+          return false;
+        }
+      }
       const input = document.getElementById("addressInput");
       const errorEl = document.getElementById("addressError");
       const addr = input.value.trim();
@@ -1353,6 +1544,17 @@
       input.classList.remove("error");
       errorEl.classList.remove("visible");
       return true;
+    }
+
+    function commitOrderStock() {
+      cart.forEach(item => {
+        const current = getSizeStock(item.id, item.size);
+        stockState[item.id][item.size] = Math.max(0, current - item.qty);
+      });
+      saveStock();
+      cart = [];
+      updateCartUI();
+      renderProducts();
     }
 
     function buildOrderText() {
@@ -1380,13 +1582,27 @@
     function checkoutWhatsApp() {
       if (!validateDeliveryBeforeSend()) return;
       const text = encodeURIComponent(buildOrderText());
+      commitOrderStock();
       window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${text}`, "_blank");
     }
 
     function copyOrder() {
       if (!validateDeliveryBeforeSend()) return;
-      navigator.clipboard.writeText(buildOrderText());
-      showToast("Pedido copiado al portapapeles");
+      const summary = buildOrderText();
+      navigator.clipboard.writeText(summary);
+      commitOrderStock();
+      showToast("Pedido copiado y stock descontado");
+    }
+
+    function resetStock() {
+      stockState = {};
+      products.forEach(p => {
+        stockState[p.id] = { ...p.initialStock };
+      });
+      saveStock();
+      renderProducts();
+      updateCartUI();
+      showToast("Stock inicial restablecido");
     }
 
     function showToast(msg) {
